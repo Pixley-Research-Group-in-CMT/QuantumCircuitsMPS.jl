@@ -137,9 +137,13 @@ end
             apply!(state, GaussianHaar(), Bricklayer(:odd))
             apply!(state, GaussianHaar(), Bricklayer(:even))
         end
-        profile = EntropyProfile(base = ℯ)(state)   # EntropyProfile defaults to base=ℯ
+        # both default to base=2 (bits), so the composition needs no conversion
+        profile = EntropyProfile()(state)
         @test length(profile) == L - 1
-        @test profile ≈ [EntanglementEntropy(cut = x, base = ℯ)(state) for x in 1:(L - 1)]
+        @test profile ≈ [EntanglementEntropy(cut = x)(state) for x in 1:(L - 1)]
+        # ... and an explicit base is forwarded to every per-cut evaluation
+        @test EntropyProfile(base = ℯ)(state) ≈
+              [EntanglementEntropy(cut = x, base = ℯ)(state) for x in 1:(L - 1)]
     end
 
     @testset "subsystem_entropy helper (for MutualInformation)" begin

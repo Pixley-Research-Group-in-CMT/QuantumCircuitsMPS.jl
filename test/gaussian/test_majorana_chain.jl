@@ -214,8 +214,9 @@ end
     @test abs(EntanglementEntropy(cut = 4, base = ℯ)(s)) < 1e-12
     @test abs(EntanglementEntropy(cut = 1, base = ℯ)(s) - log(2) / 2) < 1e-12
     @test abs(EntanglementEntropy(cut = 3, base = ℯ)(s) - log(2) / 2) < 1e-12
-    # MI between the two halves of one dimer = log 2 (nats, default base=ℯ)
-    @test abs(MutualInformation([1], [2])(s) - log(2)) < 1e-12
+    # MI between the two halves of one dimer = 1 bit (default base=2) = log 2 nats
+    @test abs(MutualInformation([1], [2])(s) - 1.0) < 1e-12
+    @test abs(MutualInformation([1], [2]; base = ℯ)(s) - log(2)) < 1e-12
     # MI between different dimers = 0
     @test abs(MutualInformation([1, 2], [5, 6])(s)) < 1e-12
     # wrapped/non-contiguous subsets still work (identity index mapping)

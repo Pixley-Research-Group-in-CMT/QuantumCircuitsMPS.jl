@@ -26,6 +26,11 @@ fermionic-parity-preserving single-mode observables (a single JW-transformed
 X/Y is not Gaussian) and throw an informative `ArgumentError` — same pattern
 as the Clifford backend (they pass the shared `Magnetization` struct's own
 validation, but have no Gaussian implementation).
+
+The `convention` kwarg of `Magnetization` rescales the native Pauli ⟨Z⟩
+computed here via the shared `_magnetization_scale` (`:spin` → ⟨Sz⟩ = ⟨Z⟩/2;
+the default `:auto` is the identity). The Gaussian backend is two-level-only,
+so `:pauli` never throws here.
 """
 function (m::Magnetization)(state::SimulationState{GaussianBackend})
     state.backend.majoranas_per_site == 1 && throw(ArgumentError(
@@ -34,6 +39,7 @@ function (m::Magnetization)(state::SimulationState{GaussianBackend})
         "fermionic-mode granularity (site_type=\"Qubit\") instead."))
     m.axis == :Z ||
         throw(ArgumentError("Magnetization for the Gaussian backend currently only supports :Z axis, got $(m.axis)"))
+    scale = _magnetization_scale(m, state)
     Γ = state.backend.corr
     Γ === nothing && throw(ArgumentError(
         "Gaussian state is not initialized — call initialize!(state, ...) before computing observables."))
@@ -44,5 +50,5 @@ function (m::Magnetization)(state::SimulationState{GaussianBackend})
         a, b = site_majoranas(state, site)  # fermionic: (2r−1, 2r)
         total += Γ[a, b]   # = ⟨Zᵢ⟩ = 2·P(outcome 0) − 1
     end
-    return total / L
+    return scale * total / L
 end

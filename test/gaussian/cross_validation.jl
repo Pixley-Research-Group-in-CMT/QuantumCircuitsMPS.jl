@@ -297,7 +297,7 @@ end
             @test length(state.observables[:entropy]) == n_steps
             @test length(state.observables[:mi]) == n_steps
 
-            # EE (bits) within [0, min(cut, L−cut)]; MI (nats) ≥ 0; all finite
+            # EE (bits) within [0, min(cut, L−cut)]; MI (bits) ≥ 0; all finite
             max_entropy = min(L ÷ 2, L - L ÷ 2)
             for ee_val in state.observables[:entropy]
                 @test isfinite(ee_val)

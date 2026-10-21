@@ -2,7 +2,8 @@
 #
 # I(A:B) = S(A) + S(B) - S(A∪B), contiguous disjoint regions, all 3 backends.
 #
-# Analytic anchors (derived):
+# Analytic anchors (derived; `log2` below is the log in the chosen base, so
+# the DEFAULT base=2 reports log2 = 1 bit and base=ℯ reports log(2) nats):
 #   - Product state: every RDM is a pure product projector ⇒ I = 0.
 #   - Bell on (1,2), A={1}, B={2}: S(A)=S(B)=log2; A∪B={1,2} is PURE
 #     (unentangled from the rest) ⇒ S(A∪B)=0 ⇒ I = 2·log2. (General rule:
@@ -14,6 +15,9 @@
 #       ⇒ I = log2 + log2 − log2 = log2.
 #   - Stabilizer states have flat entanglement spectra ⇒ every renyi_index
 #     gives the same I on Bell/GHZ states (checked with renyi_index=2).
+#   - Units: the default `base=2` (bits) is shared with EntanglementEntropy,
+#     EntropyProfile and TripartiteMutualInformation; `base=ℯ` (nats) is
+#     exercised explicitly so the non-default path stays covered.
 #
 # BC note: all scenarios use bc=:open per the PBC-cut-semantics finding /
 # established practice (MutualInformation itself is defined on physical
@@ -65,13 +69,16 @@ end
             apply!(state, Hadamard(), SingleSite(1))
             apply!(state, CNOT(), Sites([1, 2]))     # Bell on (1,2), |00⟩ on (3,4)
             tol = backend === :mps ? 1e-8 : 1e-12
+            # default base=2 → bits; pure-global-state rule I = 2S(A) with
+            # B = complement ⇒ I = 2 bits
             I = MutualInformation([1], [2])(state)
-            @test isapprox(I, 2 * log(2); atol = tol)
-            # base=2 → bits; pure-global-state rule I = 2S(A) with B = complement
-            @test isapprox(MutualInformation(1, 2; base = 2)(state), 2.0; atol = tol)
+            @test isapprox(I, 2.0; atol = tol)
+            @test MutualInformation([1], [2]).base == 2.0
+            # base=ℯ → nats: the same pair reads 2·log(2)
+            @test isapprox(MutualInformation(1, 2; base = ℯ)(state), 2 * log(2); atol = tol)
             # Bell has a flat spectrum ⇒ Rényi-2 combination gives the same value
             @test isapprox(MutualInformation(1, 2; renyi_index = 2)(state),
-                2 * log(2); atol = tol)
+                2.0; atol = tol)
             # Far, unentangled pair: I = 0
             @test abs(MutualInformation(3, 4)(state)) < (backend === :mps ? 1e-10 : 1e-12)
         end
@@ -85,13 +92,14 @@ end
             apply!(state, CNOT(), Sites([2, 3]))
             apply!(state, CNOT(), Sites([3, 4]))     # GHZ(4)
             tol = backend === :mps ? 1e-8 : 1e-12
-            @test isapprox(MutualInformation(1, 4)(state), log(2); atol = tol)
+            @test isapprox(MutualInformation(1, 4)(state), 1.0; atol = tol)   # 1 bit
+            @test isapprox(MutualInformation(1, 4; base = ℯ)(state), log(2); atol = tol)
             # flat GHZ spectrum ⇒ Rényi-2 identical
             @test isapprox(MutualInformation(1, 4; renyi_index = 2)(state),
-                log(2); atol = tol)
+                1.0; atol = tol)
             # two-site blocks: A={1,2}, B={3,4} are complements of a pure state
-            # with S(A) = log2 ⇒ I = 2log2
-            @test isapprox(MutualInformation(1:2, 3:4)(state), 2 * log(2); atol = tol)
+            # with S(A) = log2 ⇒ I = 2log2 = 2 bits
+            @test isapprox(MutualInformation(1:2, 3:4)(state), 2.0; atol = tol)
         end
     end
 
@@ -173,7 +181,7 @@ end
         apply!(state, CNOT(), Sites([1, 2]))
         track!(state, :I12 => MutualInformation(1, 2))
         record!(state)
-        @test isapprox(state.observables[:I12][end], 2 * log(2); atol = 1e-8)
+        @test isapprox(state.observables[:I12][end], 2.0; atol = 1e-8)   # bits
         @test "MutualInformation" in list_observables()
     end
 end
@@ -206,9 +214,10 @@ end
 
 @testset "MutualInformation Rényi passthrough (Bell pair)" begin
     # Bell pair, A = {1}, B = {2}: both single-site spectra are flat {1/2,1/2}
-    # and the joint spectrum is pure, so I_n = 2·log(2) for EVERY index. This
-    # exercises `_mi_entropy_from_probs`'s scaled log-domain form (n = 0.5,
-    # 1.5, floatmax) AND its widened von Neumann shunt (n = 1 ± 1e-8).
+    # and the joint spectrum is pure, so I_n = 2·log(2) nats = 2 bits for
+    # EVERY index. This exercises `_mi_entropy_from_probs`'s scaled log-domain
+    # form (n = 0.5, 1.5, floatmax) AND its widened von Neumann shunt
+    # (n = 1 ± 1e-8), on the default base=2.
     for backend in (:mps, :statevector)
         st = backend === :mps ?
              SimulationState(L = 2, bc = :open, maxdim = 64,
@@ -223,7 +232,7 @@ end
         for n in (0.5, 1.5, floatmax(Float64), 1.0 - 1e-8, 1.0 + 1e-8)
             I = MutualInformation(1, 2; renyi_index = n)(st)
             @test isfinite(I)
-            @test isapprox(I, 2 * log(2); atol = 1e-10)
+            @test isapprox(I, 2.0; atol = 1e-10)
         end
         # The shunt values must be EXACTLY the von Neumann value
         I1 = MutualInformation(1, 2; renyi_index = 1)(st)

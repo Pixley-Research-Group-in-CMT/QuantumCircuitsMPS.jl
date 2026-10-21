@@ -8,6 +8,52 @@ in spirit (pre-1.0, so breaking changes can land in minor versions).
 
 ## [Unreleased]
 
+## [0.5.10] - 2026-10-16
+
+### Added
+
+- `Magnetization(axis; convention = :auto | :spin | :pauli)`. The default
+  `:auto` is the existing behavior, now documented explicitly as a
+  deliberate ``S = 1/2`` special case: two-level sites (`"Qubit"`,
+  `"S=1/2"`) report the Pauli expectation ``\langle\sigma^a\rangle \in [-1, 1]``
+  while every higher spin (`"S=1"`, `"S=3/2"`, …) reports
+  ``\langle S^z\rangle \in [-S, S]`` — so switching `site_type` from `"S=1/2"`
+  to `"S=1"` changes the scale of the default value by a factor of 2.
+  `convention = :spin` returns the genuine ``\langle S^a\rangle`` on every site
+  type (``\pm 1/2`` for a polarized qubit; identical to `:auto` for
+  ``S \ge 1``), and `convention = :pauli` asserts the ``\pm 1`` Pauli scale
+  (an `ArgumentError` on any site with `local_dim > 2`). Both are implemented
+  as a shared rescaling of each backend's native kernel, so all four backends
+  (MPS, state vector, Clifford, Gaussian) support them wherever `Magnetization`
+  itself is supported. No default-path value changed.
+
+### Changed / BREAKING
+
+- **BREAKING — entropy units are now bits everywhere**: `MutualInformation`,
+  `TripartiteMutualInformation`, and `EntropyProfile` default to `base = 2`
+  (bits), the default `EntanglementEntropy` has always used. Previously the
+  three defaulted to `base = ℯ` (nats), so a Bell pair read
+  `MutualInformation(1, 2)(state) ≈ 1.386` next to
+  `EntanglementEntropy(cut = 1)(state) == 1.0`; it now reads `2.0`, i.e.
+  `I = 2 S(A)` in one unit. Every default-base value returned by those three
+  observables is now larger by the factor `1 / log(2) ≈ 1.4427`; pass
+  `base = ℯ` to recover the previous numbers. No kernel changed — only the
+  constructor defaults, their docstrings, and the analytic anchors in the
+  tests, docs, and `examples/gaussian_example`.
+
+### Fixed
+
+- The spin-``S`` section of the Gates API page claimed that `ProductState`
+  labels are level indices like `Projection`/`Measure` outcomes. They are
+  not: `binary_int`/`binary_decimal`/`bitstring` carry one bit per site and
+  on `"S=k/2"` sites that bit selects the two extremal levels — bit `0` is
+  `"Up"` (level 0, ``m = +S``), bit `1` is `"Dn"` (level ``2S``, ``m = -S``)
+  — so on `"S=1"` bit `1` prepares ``m = -1`` (level 2) while `Projection(1)`
+  means ``m = 0`` (level 1); `"Qudit"` sites read the bit as the level label
+  (bit `1` = level 1). The `ProductState` docstring now carries a per-site-type
+  bit-to-level table, the Gates page states the convention, and a test pins
+  it. The behaviour itself is unchanged; no numerical change.
+
 ## [0.5.9] - 2026-10-14
 
 ### Added
@@ -729,7 +775,8 @@ documentation.
 
 Initial clean release, with CIPT and MIPT example notebooks.
 
-[Unreleased]: https://github.com/hainingpan/QuantumCircuitsMPS.jl/compare/v0.5.9...HEAD
+[Unreleased]: https://github.com/hainingpan/QuantumCircuitsMPS.jl/compare/v0.5.10...HEAD
+[0.5.10]: https://github.com/hainingpan/QuantumCircuitsMPS.jl/compare/v0.5.9...v0.5.10
 [0.5.9]: https://github.com/hainingpan/QuantumCircuitsMPS.jl/compare/v0.5.8...v0.5.9
 [0.5.8]: https://github.com/hainingpan/QuantumCircuitsMPS.jl/compare/v0.5.7...v0.5.8
 [0.5.7]: https://github.com/hainingpan/QuantumCircuitsMPS.jl/compare/v0.5.6...v0.5.7

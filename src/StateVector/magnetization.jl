@@ -24,15 +24,20 @@ Only the `:Z` axis is currently supported for the state-vector backend;
 `:X`/`:Y` throw an informative `ArgumentError` (they are allowed by the
 `Magnetization` struct's own validation since it is shared with the MPS
 backend, but no state-vector implementation exists for them yet).
+
+The `convention` kwarg of `Magnetization` rescales the native value computed
+here (Pauli ⟨Z⟩ on two-level sites, ⟨Sz⟩ on higher spins) via the shared
+`_magnetization_scale` — the default `:auto` is the identity.
 """
 function (m::Magnetization)(state::SimulationState{StateVectorBackend})
     m.axis == :Z ||
         throw(ArgumentError("Magnetization for the state-vector backend currently only supports :Z axis, got $(m.axis)"))
+    scale = _magnetization_scale(m, state)
     # Spin site types with d > 2: eigenvalue-weighted ⟨Sz⟩ = Σₖ (S-k)·P(digit=k)
     # (the qubit 2·P(0)-1 formula below is Pauli-Z semantics, wrong for spins).
     spin_s = _parse_spin_site_type(state.site_type)
     if spin_s !== nothing && state.local_dim > 2
-        return _sv_spin_magnetization(state, spin_s)
+        return scale * _sv_spin_magnetization(state, spin_s)
     end
     L = state.L
     d = state.local_dim
@@ -86,7 +91,7 @@ function (m::Magnetization)(state::SimulationState{StateVectorBackend})
     for site in 1:L
         total += (2 * p0[site] - 1)   # <Z> = P(0) - P(1) = 2*P(0) - 1
     end
-    return total / L
+    return scale * total / L
 end
 
 @doc raw"""

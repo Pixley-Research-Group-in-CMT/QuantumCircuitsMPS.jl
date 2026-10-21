@@ -97,17 +97,21 @@ end
     end
 
     # ------------------------------------------------------------ EntropyProfile
-    @testset "EntropyProfile: GHZ(6) = log2 at every cut (bc=:open)" begin
+    @testset "EntropyProfile: GHZ(6) = 1 bit at every cut (bc=:open)" begin
         for backend in (:mps, :statevector, :clifford)
             tol = backend === :mps ? 1e-8 : 1e-12
             ghz = _co_ghz(backend, 6)
             prof = EntropyProfile()(ghz)
             @test prof isa Vector{Float64}
             @test length(prof) == 5
-            @test all(abs.(prof .- log(2)) .< tol)
-            # base=2 → 1 bit at every cut; flat GHZ spectrum ⇒ Rényi-2 identical
-            @test all(abs.(EntropyProfile(base = 2)(ghz) .- 1.0) .< tol)
-            @test all(abs.(EntropyProfile(renyi_index = 2)(ghz) .- log(2)) .< tol)
+            # default base=2 → 1 bit at every cut, matching EntanglementEntropy
+            @test all(abs.(prof .- 1.0) .< tol)
+            @test EntropyProfile().base == EntanglementEntropy(cut = 1).base == 2.0
+            @test prof ≈ [EntanglementEntropy(cut = x)(ghz) for x in 1:5] atol = tol
+            # base=ℯ → log(2) nats at every cut
+            @test all(abs.(EntropyProfile(base = ℯ)(ghz) .- log(2)) .< tol)
+            # flat GHZ spectrum ⇒ Rényi-2 identical
+            @test all(abs.(EntropyProfile(renyi_index = 2)(ghz) .- 1.0) .< tol)
         end
     end
 
@@ -120,20 +124,22 @@ end
     end
 
     # ------------------------------------------- TripartiteMutualInformation
-    @testset "TMI: GHZ(8) four quarters, D traced → I₃ = +log2" begin
+    @testset "TMI: GHZ(8) four quarters, D traced → I₃ = +1 bit" begin
         # The MPS I(A:BC) term contracts a 6-site two-block RDM whose
         # intermediate ITensor has 14 indices — legitimate (within the size
         # guard) but at ITensors' default warn-order threshold; raise it
         # locally so the test log stays clean.
         ITensors.set_warn_order(16)
         tmi = TripartiteMutualInformation(1:2, 3:4, 5:6)  # D = 7:8 traced out
+        # default base=2 is forwarded to all three MutualInformation terms
+        @test tmi.mi_ab.base == tmi.mi_ac.base == tmi.mi_abc.base == 2.0
         for backend in (:mps, :statevector, :clifford)
             tol = backend === :mps ? 1e-8 : 1e-12
             ghz = _co_ghz(backend, 8)
-            @test isapprox(tmi(ghz), log(2); atol = tol)
-            # bits
-            @test isapprox(TripartiteMutualInformation(1:2, 3:4, 5:6; base = 2)(ghz),
-                1.0; atol = tol)
+            @test isapprox(tmi(ghz), 1.0; atol = tol)   # bits
+            # nats
+            @test isapprox(TripartiteMutualInformation(1:2, 3:4, 5:6; base = ℯ)(ghz),
+                log(2); atol = tol)
         end
         ITensors.reset_warn_order()
     end
@@ -201,7 +207,7 @@ end
         ghz = _co_ghz(:statevector, 8)
         track!(ghz, :I3 => TripartiteMutualInformation(1:2, 3:4, 5:6))
         record!(ghz)
-        @test isapprox(ghz.observables[:I3][end], log(2); atol = 1e-12)
+        @test isapprox(ghz.observables[:I3][end], 1.0; atol = 1e-12)   # bits
     end
 
     # ---------------------------------------------------------- negative paths
@@ -276,19 +282,19 @@ end
     end
 end
 
-@testset "EntropyProfile Rényi passthrough: GHZ = log(2) at every index" begin
+@testset "EntropyProfile Rényi passthrough: GHZ = 1 bit at every index" begin
     # GHZ has a flat two-level spectrum at every cut, so the profile is
     # index-INDEPENDENT. Mirrors the existing renyi_index=2 anchor above and
     # extends it to a non-integer index and to the two extreme indices that
     # break naive implementations (2048 underflows direct powers; floatmax
-    # overflows an un-scaled logsumexp).
+    # overflows an un-scaled logsumexp). Default base=2 ⇒ 1 bit per cut.
     for backend in (:mps, :statevector, :clifford)
         tol = backend === :mps ? 1e-8 : 1e-12
         ghz = _co_ghz(backend, 6)
         for n in (1.5, 2048, floatmax(Float64))
             prof = EntropyProfile(renyi_index = n)(ghz)
             @test all(isfinite, prof)
-            @test all(abs.(prof .- log(2)) .< tol)
+            @test all(abs.(prof .- 1.0) .< tol)
         end
         # Widened von Neumann shunt: exactly the n = 1 profile
         prof1 = EntropyProfile(renyi_index = 1)(ghz)

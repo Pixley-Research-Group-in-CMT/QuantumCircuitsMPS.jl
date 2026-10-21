@@ -6,7 +6,9 @@
 #
 # Conventions asserted here:
 #   - log base: honors mi.base exactly like the other backends
-#     (MutualInformation default base=ℯ → nats; base=2 → bits)
+#     (MutualInformation default base=2 → bits; base=ℯ → nats). The exact
+#     density-matrix oracle and `subsystem_entropy` both return NATS, so
+#     comparisons against them pass `base = ℯ` or divide by log(2).
 #   - arbitrary regions: non-contiguous / PBC-wrapped site subsets are
 #     supported on the Gaussian backend ONLY; the MPS/SV/Clifford paths
 #     still reject them at evaluation time (backward compat)
@@ -103,8 +105,8 @@ end
             initialize!(state, ProductState(bitstring = bits))
             for (A, B) in ((1:2, 5:6), (1, 8), ([2, 3], [6, 7]),
                 ([1, 4], [5, 8]), (3:5, 6:8))
-                @test abs(MutualInformation(A, B)(state)) < 1e-12          # nats
-                @test abs(MutualInformation(A, B; base = 2)(state)) < 1e-12 # bits
+                @test abs(MutualInformation(A, B)(state)) < 1e-12          # bits (default)
+                @test abs(MutualInformation(A, B; base = ℯ)(state)) < 1e-12 # nats
             end
         end
     end
@@ -117,18 +119,18 @@ end
         initialize!(state, ProductState(binary_int = 0))
         _mi_givens!(state, 4, π / 2)
 
-        @test MutualInformation(1:2, 3:4)(state) ≈ 2 * log(2) atol = 1e-10  # nats
-        @test MutualInformation(1:2, 3:4; base = 2)(state) ≈ 2.0 atol = 1e-10
-        # single-site regions around the pair: S({2})=S({3})=log 2, S({2,3})=0
-        @test MutualInformation(2, 3)(state) ≈ 2 * log(2) atol = 1e-10
+        @test MutualInformation(1:2, 3:4)(state) ≈ 2.0 atol = 1e-10           # bits (default)
+        @test MutualInformation(1:2, 3:4; base = ℯ)(state) ≈ 2 * log(2) atol = 1e-10  # nats
+        # single-site regions around the pair: S({2})=S({3})=1 bit, S({2,3})=0
+        @test MutualInformation(2, 3)(state) ≈ 2.0 atol = 1e-10
         # spectator regions stay uncorrelated
         @test abs(MutualInformation(1, 4)(state)) < 1e-12
 
-        # exact-ρ oracle cross-check, same L=4 state
+        # exact-ρ oracle cross-check, same L=4 state (the oracle is in nats)
         Γ = state.backend.corr
-        @test MutualInformation(1:2, 3:4)(state) ≈
+        @test MutualInformation(1:2, 3:4; base = ℯ)(state) ≈
               _oracle_mi(Γ, [1, 2], [3, 4], L) atol = 1e-10
-        @test MutualInformation(2, 3)(state) ≈
+        @test MutualInformation(2, 3; base = ℯ)(state) ≈
               _oracle_mi(Γ, [2], [3], L) atol = 1e-10
 
         # generic angle θ=π/3 → partially entangled: oracle cross-check incl.
@@ -138,10 +140,13 @@ end
         _mi_givens!(s2, 4, π / 3)
         _mi_givens!(s2, 2, 0.7)
         Γ2 = s2.backend.corr
-        @test MutualInformation(1:2, 3:4)(s2) ≈
+        @test MutualInformation(1:2, 3:4; base = ℯ)(s2) ≈
               _oracle_mi(Γ2, [1, 2], [3, 4], L) atol = 1e-10
-        @test MutualInformation([1, 3], [2, 4])(s2) ≈
+        @test MutualInformation([1, 3], [2, 4]; base = ℯ)(s2) ≈
               _oracle_mi(Γ2, [1, 3], [2, 4], L) atol = 1e-10
+        # ... and the default (bits) is the same number divided by log(2)
+        @test MutualInformation([1, 3], [2, 4])(s2) ≈
+              _oracle_mi(Γ2, [1, 3], [2, 4], L) / log(2) atol = 1e-10
     end
 
     @testset "random circuit: I ≥ 0, symmetric under A↔B, I = 2S(A) for complement" begin
@@ -158,8 +163,11 @@ end
             @test IAB >= -1e-10                                   # non-negative
             @test IAB ≈ MutualInformation(B, A)(state) atol = 1e-12  # symmetric
         end
-        # pure global state, B = complement(A) ⇒ I = 2·S(A)
+        # pure global state, B = complement(A) ⇒ I = 2·S(A); both observables
+        # share the default base=2, so no unit conversion is needed
         @test MutualInformation(1:4, 5:8)(state) ≈
+              2 * EntanglementEntropy(cut = 4)(state) atol = 1e-10
+        @test MutualInformation(1:4, 5:8; base = ℯ)(state) ≈
               2 * EntanglementEntropy(cut = 4, base = ℯ)(state) atol = 1e-10
     end
 
@@ -242,11 +250,12 @@ end
         I3_manual = S(A) + S(B) + S(C) -
                     S(vcat(A, B)) - S(vcat(A, C)) - S(vcat(B, C)) +
                     S(vcat(A, B, C))
-        @test I3 ≈ I3_manual atol = 1e-10   # TMI default base=ℯ ⇒ nats
+        # `subsystem_entropy` is in nats; TMI's default base=2 ⇒ bits
+        @test I3 ≈ I3_manual / log(2) atol = 1e-10
 
         # base conversion forwards through the composition
-        @test TripartiteMutualInformation(1:2, 3:4, 5:6; base = 2)(state) ≈
-              I3_manual / log(2) atol = 1e-10
+        @test TripartiteMutualInformation(1:2, 3:4, 5:6; base = ℯ)(state) ≈
+              I3_manual atol = 1e-10
 
         # product state: I₃ = 0
         prod = _mi_gauss(L, 41)
@@ -282,17 +291,17 @@ end
 # n-dependence are asserted here (deliberately no monotonicity assertion).
 
 @testset "Gaussian Rényi-n MutualInformation + TMI" begin
-    @testset "dimerized Majorana chain: I(1:2) = log(2) ∀n (flat)" begin
+    @testset "dimerized Majorana chain: I(1:2) = 1 bit ∀n (flat)" begin
         # site_type="Majorana" vacuum is ⊕[[0,1],[-1,0]]: sites 1 and 2 form a
         # pure dimer, so S({1}) = S({2}) = log(2)/2 (odd 1×1 Γ_A, unpaired
-        # ξ = 0 mode) and S({1,2}) = 0 for EVERY n ⇒ Iₙ = log(2) exactly.
+        # ξ = 0 mode) and S({1,2}) = 0 for EVERY n ⇒ Iₙ = log(2) nats = 1 bit.
         mj = SimulationState(L = 8, bc = :open, backend = :gaussian,
             site_type = "Majorana", rng = _mi_rng(70))
         initialize!(mj, ProductState(binary_int = 0))
         for n in (0.5, 1, 2, 3)
-            @test MutualInformation([1], [2]; renyi_index = n)(mj) ≈ log(2) atol=1e-12
-            @test MutualInformation([1], [2]; renyi_index = n, base = 2)(mj) ≈
-                  1.0 atol=1e-12
+            @test MutualInformation([1], [2]; renyi_index = n)(mj) ≈ 1.0 atol=1e-12
+            @test MutualInformation([1], [2]; renyi_index = n, base = ℯ)(mj) ≈
+                  log(2) atol=1e-12
         end
     end
 
@@ -317,9 +326,10 @@ end
         I3 = TripartiteMutualInformation(1, 2, 3; renyi_index = 2)(state)
         @test I3 isa Float64
         @test isfinite(I3)
-        # manual composition through subsystem_entropy agrees
+        # manual composition through subsystem_entropy (nats) agrees with the
+        # default-base (bits) value after the log(2) conversion
         Γ = state.backend.corr
         Sn(sites) = QCM.subsystem_entropy(Γ, _mi_maj(state, sites); renyi_index = 2)
-        @test I2 ≈ Sn([1]) + Sn([3]) - Sn([1, 3]) atol=1e-10
+        @test I2 ≈ (Sn([1]) + Sn([3]) - Sn([1, 3])) / log(2) atol=1e-10
     end
 end

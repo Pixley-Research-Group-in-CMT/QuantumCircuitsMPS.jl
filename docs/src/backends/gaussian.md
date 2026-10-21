@@ -97,7 +97,7 @@ Key facts:
 - Rejected on the Majorana chain (informative `ArgumentError`, each naming "Majorana"): `Measure(:Z)`, `Magnetization`, `BornProbability`. There is no single-Majorana occupation or ``\langle Z \rangle`` — parity lives on a *pair*. (`PauliX` and `Reset` are rejected on both granularities, see above.)
 - `EntanglementEntropy`, `MutualInformation`, and `TripartiteMutualInformation` work unchanged (the site→Majorana index mapping is the identity on this granularity, and arbitrary/wrapped site subsets are still supported).
 
-Physics sanity check on the dimerized vacuum (`ProductState(binary_int=0)`, all pairs unoccupied): even cuts see zero entanglement (the cut falls between dimerized pairs), odd cuts split a pair and see `log(2)/2` nats (half a fermion's worth), and two dimerized-paired Majorana sites have `MI = log(2)`:
+Physics sanity check on the dimerized vacuum (`ProductState(binary_int=0)`, all pairs unoccupied): even cuts see zero entanglement (the cut falls between dimerized pairs), odd cuts split a pair and see half a bit (half a fermion's worth), and two dimerized-paired Majorana sites have `MI = 1` bit. All entropy-family observables default to `base=2` (bits); pass `base=ℯ` for nats (`log(2)/2 ≈ 0.3466` and `log(2) ≈ 0.6931` here):
 
 ```julia
 using QuantumCircuitsMPS
@@ -105,9 +105,10 @@ using QuantumCircuitsMPS
 mstate = SimulationState(L=8, bc=:periodic, backend=:gaussian, site_type="Majorana",
     rng=RNGRegistry(gates_spacetime=1, gates_realization=2, born_measurement=3, state_init=4))
 initialize!(mstate, ProductState(binary_int=0))
-EntanglementEntropy(cut=2, base=ℯ)(mstate)   # ≈ 0.0
-EntanglementEntropy(cut=1, base=ℯ)(mstate)   # ≈ log(2)/2 ≈ 0.3466
-MutualInformation([1], [2])(mstate)          # ≈ log(2) ≈ 0.6931
+EntanglementEntropy(cut=2)(mstate)           # ≈ 0.0
+EntanglementEntropy(cut=1)(mstate)           # ≈ 0.5 bit
+MutualInformation([1], [2])(mstate)          # ≈ 1.0 bit
+MutualInformation([1], [2]; base=ℯ)(mstate)  # ≈ log(2) ≈ 0.6931 nats
 ```
 
 ## Supported and Rejected Observables
@@ -205,7 +206,7 @@ Its Jordan–Wigner image is
 ``\tfrac{1}{2}(\lvert 0000\rangle + \lvert 0101\rangle + \lvert 1010\rangle - \lvert 1111\rangle)``,
 whose spin sites ``\{1, 3\}`` share one bit of entanglement with
 ``\{2, 4\}`` (the Jordan–Wigner sign on the last term is what entangles
-them): the state-vector backend would report ``\ln 2`` nats. Neither number is wrong;
+them): the state-vector backend would report `1` bit (``\ln 2`` nats). Neither number is wrong;
 they answer different questions, and only the fermionic one is the entropy
 of a free-fermion subsystem. On the Majorana chain the point is sharper
 still: a region with an odd number of Majorana sites is not a tensor

@@ -50,7 +50,8 @@ end
 # A = Majorana sites 1..L/4, B = sites L/2+1..3L/4 (antipodal quarters),
 # averaged over all L/2 cyclic shifts of the (A, B) pair on the PBC ring
 # (shifted regions WRAP around; the Gaussian MutualInformation override
-# accepts arbitrary/wrapped site subsets). Result in nats (base = e).
+# accepts arbitrary/wrapped site subsets). Result in bits (default base = 2;
+# pass base = ℯ to MutualInformation for nats).
 function antipodal_mi(state; L=state.L)
     A0 = collect(1:(L ÷ 4))
     B0 = collect((L ÷ 2 + 1):(3L ÷ 4))
@@ -174,7 +175,7 @@ if abspath(PROGRAM_FILE) == @__FILE__
     MI_mean = dropdims(mean(MI_raw, dims=1), dims=1)
     MI_sem = dropdims(std(MI_raw, dims=1), dims=1) ./ sqrt(ns)
 
-    println("\nSteady-state antipodal-quarter MI (nats), rows = p, cols = L $(L_list):")
+    println("\nSteady-state antipodal-quarter MI (bits), rows = p, cols = L $(L_list):")
     for (ip, p) in enumerate(p_list)
         @printf("  p=%.3f  ", p)
         for iL in 1:nL

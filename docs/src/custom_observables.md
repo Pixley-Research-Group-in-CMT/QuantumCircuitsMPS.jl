@@ -66,7 +66,7 @@ evaluated inline inside your own callable:
 | `PauliString(i => :Z, j => :Z, ...)(state)` | ``\langle \prod_k P_k \rangle`` for any single-qubit Pauli product |
 | `EntanglementEntropy(cut = k, renyi_index = n)(state)` | Rényi-``n`` / von Neumann entropy (real `renyi_index`, all backends including Gaussian) across a bipartition cut, or of an arbitrary physical-site region (state vector/Clifford/Gaussian only) |
 | `MutualInformation` (new in v0.4.0) | mutual information ``I(A\!:\!B)`` between two regions |
-| `Magnetization(:Z)(state)` | ``\tfrac{1}{L}\sum_i \langle Z_i \rangle`` |
+| `Magnetization(:Z)(state)` | ``\tfrac{1}{L}\sum_i \langle Z_i \rangle`` on two-level sites, ``\tfrac{1}{L}\sum_i \langle S^z_i \rangle`` on higher spins; `convention = :spin` gives ``\langle S^z \rangle`` on every site type |
 | `StringOrder(i, j; order)(state)` | spin-1 string order parameter |
 | `measurements(state)`, `events(state)` | typed event log (requires `SimulationState(...; log_events = true)`) |
 

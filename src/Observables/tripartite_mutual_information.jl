@@ -8,7 +8,7 @@
 # — the fermionic Gaussian backend included — gets I₃ by composition.
 
 @doc raw"""
-    TripartiteMutualInformation(A, B, C; renyi_index=1, threshold=1e-16, base=ℯ)
+    TripartiteMutualInformation(A, B, C; renyi_index=1, threshold=1e-16, base=2)
 
 Tripartite mutual information ``I_3 = I(A\!:\!B) + I(A\!:\!C) - I(A\!:\!BC)`` between three
 site regions (Gullans–Huse MIPT convention).
@@ -26,17 +26,19 @@ system: for ANY pure state, a full tripartition (``A\cup B\cup C = \text{everyth
 consistency check). With a fourth region traced out, scrambled volume-law
 states give ``I_3 \leq 0`` (the MIPT scrambling diagnostic), while e.g. GHZ-type
 global correlations give ``I_3 > 0``: GHZ(L=8) with `A=1:2, B=3:4, C=5:6`
-(`D=7:8` traced) gives ``I_3 = +\log 2``.
+(`D=7:8` traced) gives ``I_3 = +1`` bit (``+\log_b 2`` in base ``b``).
 
 # Arguments
 - `A`, `B`, `C`: the three site regions (contiguous, pairwise disjoint,
   B and C adjacent)
-- `renyi_index::Real=1`, `threshold::Float64=1e-16`, `base::Real=ℯ`:
+- `renyi_index::Real=1`, `threshold::Float64=1e-16`, `base::Real=2`:
   forwarded UNVALIDATED to all three `MutualInformation` terms, which perform
   the normalize-then-validate check (any `Real`, normalized to `Float64`, and
   the normalized value must be finite and > 0; `Bool` rejected). See
   `MutualInformation`'s docstring; Rényi-n I₃ for real ``n \neq 1`` is a diagnostic,
-  not a proper mutual information.
+  not a proper mutual information. The default `base=2` (bits) matches
+  `EntanglementEntropy`, `EntropyProfile`, and `MutualInformation`; pass
+  `base=ℯ` for nats.
 
 # Backend cost
 Inherits `MutualInformation`: on the MPS backend the largest term I(A:BC)
@@ -51,9 +53,9 @@ index of the folded MPS.
 
 # Examples
 ```julia
-tmi = TripartiteMutualInformation(1:2, 3:4, 5:6)   # quarters of L=8
+tmi = TripartiteMutualInformation(1:2, 3:4, 5:6)   # quarters of L=8, result in bits
 value = tmi(state)
-track!(state, :I3 => TripartiteMutualInformation(1:2, 3:4, 5:6; base=2))
+track!(state, :I3 => TripartiteMutualInformation(1:2, 3:4, 5:6; base=ℯ))  # nats
 ```
 """
 struct TripartiteMutualInformation <: AbstractObservable
@@ -67,7 +69,7 @@ struct TripartiteMutualInformation <: AbstractObservable
     # and > 0), so a bad index still raises an `ArgumentError` at TMI
     # construction — just with `MutualInformation`'s message.
     function TripartiteMutualInformation(A, B, C; renyi_index::Real = 1,
-            threshold::Float64 = 1e-16, base::Real = ℯ)
+            threshold::Float64 = 1e-16, base::Real = 2)
         rA = _mi_contiguous_region(A, "region A")
         rB = _mi_contiguous_region(B, "region B")
         rC = _mi_contiguous_region(C, "region C")

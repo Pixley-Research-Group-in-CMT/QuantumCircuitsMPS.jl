@@ -9,7 +9,7 @@
 # storage-widening contract (see `track!`).
 
 @doc raw"""
-    EntropyProfile(; renyi_index=1, threshold=1e-16, base=ℯ)
+    EntropyProfile(; renyi_index=1, threshold=1e-16, base=2)
 
 Entanglement-entropy profile: the vector `[S(cut=x) for x in 1:L-1]` of
 bipartite entropies at every cut, computed by the existing per-cut
@@ -22,8 +22,9 @@ bipartite entropies at every cut, computed by the existing per-cut
   to `Inf`, is rejected, as is `Bool`). Mirrors `EntanglementEntropy`, which
   each per-cut evaluation reconstructs.
 - `threshold::Float64=1e-16`: singular-value floor (see `EntanglementEntropy`)
-- `base::Real=ℯ`: logarithm base (default natural log — NB:
-  `EntanglementEntropy` itself defaults to `base=2`; pass `base=2` for bits)
+- `base::Real=2`: logarithm base (default 2, i.e. bits — the same default as
+  `EntanglementEntropy`, which each per-cut evaluation reconstructs; pass
+  `base=ℯ` for nats)
 
 # Backend cost
 - MPS: ``O(L)`` orthogonalized MPS copies — ``O(L^2\chi^3)`` total
@@ -51,9 +52,9 @@ record (see `track!`).
 
 # Examples
 ```julia
-ep = EntropyProfile(; base=2)
-profile = ep(state)                 # Vector{Float64} of length L-1
-track!(state, :Sx => EntropyProfile())
+ep = EntropyProfile()
+profile = ep(state)                 # Vector{Float64} of length L-1, in bits
+track!(state, :Sx => EntropyProfile(; base=ℯ))   # nats
 ```
 """
 struct EntropyProfile <: AbstractObservable
@@ -62,7 +63,7 @@ struct EntropyProfile <: AbstractObservable
     base::Float64
 
     function EntropyProfile(; renyi_index::Real = 1, threshold::Float64 = 1e-16,
-            base::Real = ℯ)
+            base::Real = 2)
         # NORMALIZE THEN VALIDATE, matching `_ee_check_common` (each per-cut
         # evaluation reconstructs an `EntanglementEntropy`, so the two
         # contracts must not diverge): Bool first, then Float64 conversion,

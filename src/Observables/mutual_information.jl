@@ -29,7 +29,7 @@
 using LinearAlgebra: Hermitian, eigvals
 
 @doc raw"""
-    MutualInformation(regionA, regionB; renyi_index=1, threshold=1e-16, base=ℯ)
+    MutualInformation(regionA, regionB; renyi_index=1, threshold=1e-16, base=2)
 
 Mutual information ``I(A\!:\!B) = S(A) + S(B) - S(A\cup B)`` between two site regions.
 
@@ -62,8 +62,10 @@ entropies agree only when each region, or its complement, is contiguous).
     information. Documented, not forbidden.
 - `threshold::Float64=1e-16`: singular-value floor (probabilities are clamped
   at `threshold^2` before taking logs), mirroring `EntanglementEntropy`
-- `base::Real=ℯ`: logarithm base (default natural log, so a Bell pair gives
-  ``I = 2\log(2) \approx 1.386``; use `base=2` for bits)
+- `base::Real=2`: logarithm base (default 2, i.e. bits, so a Bell pair gives
+  ``I = 2``; pass `base=ℯ` for nats, where the same pair gives
+  ``2\ln 2 \approx 1.386``). The default matches `EntanglementEntropy`,
+  `EntropyProfile`, and `TripartiteMutualInformation`.
 
 # Backend cost
 - MPS: ``S(A\cup B)`` for disjoint A, B requires a two-block reduced density matrix,
@@ -79,16 +81,16 @@ entropies agree only when each region, or its complement, is contiguous).
   to `Float64` at construction, normalized value finite and `> 0`) is
   supported, computed from the covariance spectrum.
 
-# Properties (analytic anchors)
+# Properties (analytic anchors, in bits — the default `base=2`)
 - Product state: I = 0
 - Pure global state with ``B = \mathrm{complement}(A)``: ``I = 2S(A)``
-- Bell pair, ``A = \{1\}``, ``B = \{2\}``: ``I = 2\log(2)``
-- GHZ(4), ``A = \{1\}``, ``B = \{4\}``: ``I = \log(2)``
+- Bell pair, ``A = \{1\}``, ``B = \{2\}``: ``I = 2`` (``2\log_b 2`` in base ``b``)
+- GHZ(4), ``A = \{1\}``, ``B = \{4\}``: ``I = 1`` (``\log_b 2`` in base ``b``)
 
 # Examples
 ```julia
-mi = MutualInformation(1:2, 5:6)            # blocks {1,2} and {5,6}
-mi = MutualInformation(1, 4; base=2)        # single sites, result in bits
+mi = MutualInformation(1:2, 5:6)            # blocks {1,2} and {5,6}, result in bits
+mi = MutualInformation(1, 4; base=ℯ)        # single sites, result in nats
 value = mi(state)
 track!(state, :I => MutualInformation(1, 4))
 ```
@@ -101,7 +103,7 @@ struct MutualInformation <: AbstractObservable
     base::Float64
 
     function MutualInformation(regionA, regionB; renyi_index::Real = 1,
-            threshold::Float64 = 1e-16, base::Real = ℯ)
+            threshold::Float64 = 1e-16, base::Real = 2)
         A = _mi_region_vector(regionA, "regionA")
         B = _mi_region_vector(regionB, "regionB")
         isempty(intersect(A, B)) ||

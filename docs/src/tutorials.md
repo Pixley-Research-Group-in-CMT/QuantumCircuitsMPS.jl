@@ -171,7 +171,7 @@ end
 
 initialize!(state, RandomGaussianState())
 
-# Shift-averaged antipodal-quarter mutual information (nats): A = sites 1..L/4,
+# Shift-averaged antipodal-quarter mutual information (bits): A = sites 1..L/4,
 # B = sites L/2+1..3L/4, averaged over all L/2 cyclic shifts of the pair (regions wrap)
 function antipodal_mi(state; L=state.L)
     A0, B0 = collect(1:(L ÷ 4)), collect((L ÷ 2 + 1):(3L ÷ 4))

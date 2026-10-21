@@ -40,7 +40,8 @@ entropies S(A), S(B), S(A∪B) are each computed in nats by
 (sites → Majorana indices via `_gaussian_region_majoranas`) and the result
 is converted to `mi.base` via `/ log(mi.base)` — the same log-base
 convention as every other backend (`MutualInformation` defaults to
-`base=ℯ`, i.e. nats, so a straddling entangled pair gives I = 2·log 2).
+`base=2`, i.e. bits, so a straddling entangled pair gives I = 2; pass
+`base=ℯ` for nats, where it gives 2·log 2).
 
 The Gaussian backend supports arbitrary (incl. wrapped/non-contiguous) site
 subsets: regions like `[7, 8, 1, 2]` at L=8 (a PBC-wrapped antipodal block)

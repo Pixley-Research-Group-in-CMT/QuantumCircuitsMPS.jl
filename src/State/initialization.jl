@@ -19,6 +19,29 @@ MSB at site 1, LSB at site L (CT.jl convention):
 - `binary_int=1` with L=4 → "0001" → site 4 has "1"
 - `bitstring="1000"` → site 1 has "1"
 
+# Bit-to-level mapping (depends on `site_type`)
+`binary_int`, `binary_decimal` and `bitstring` carry one bit per site, so on
+a site with more than two levels a bit can only select two of them, and
+which two depends on the site type:
+
+| `site_type`             | bit `0`                  | bit `1`                                 |
+|:------------------------|:-------------------------|:----------------------------------------|
+| `"Qubit"`, `"S=1/2"`    | `"0"` = `"Up"` (level 0) | `"1"` = `"Dn"` (level 1)                |
+| `"S=k/2"` (any spin S)  | `"Up"` = level 0, m = +S | `"Dn"` = level 2S, m = -S               |
+| `"Qudit"`               | level 0                  | level 1                                 |
+| `"Majorana"` (Gaussian) | pair parity +1           | pair parity -1 (pattern has length L÷2) |
+
+On spin sites the bits select the two *extremal* levels, so for S > 1/2 bit
+`1` is **not** level 1: on `"S=1"` it prepares m = -1 (level 2), whereas
+`Projection(1)`, `BornProbability(site, 1)` and the outcomes logged by
+`Measure` all mean level 1 (m = 0). The intermediate levels can only be
+prepared uniformly, through `spin_state` (`"Z0"` for m = 0 on S=1). On
+`"Qudit"` sites the bit is instead the zero-based level label as-is, so bit
+`1` is level 1 and the top level d-1 is not reachable from a bit pattern.
+The two readings coincide for d = 2. On the Gaussian backend bit `1` is an
+occupied fermionic mode; see the Gaussian backend page for the Majorana-chain
+pattern.
+
 # Examples
 ```julia
 # All-zero state (4 qubits)
@@ -32,6 +55,9 @@ ProductState(binary_decimal=0.101)
 
 # Explicit bitstring
 ProductState(bitstring="1010")
+
+# On S=1 sites: |Up, Dn, Up, Dn⟩ = levels (0, 2, 0, 2), i.e. m = (+1, -1, +1, -1)
+ProductState(bitstring="0101")
 
 # Uniform S=1 m=0 state
 ProductState(spin_state="Z0")
@@ -199,8 +225,10 @@ struct RandomGaussianState <: AbstractInitialState end
     initialize!(state::SimulationState, init::ProductState)
 
 Initialize state with a product state based on specified initialization method.
-Supports `binary_int`, `binary_decimal`, or bitstring.
-Uses CT.jl MSB ordering: site 1 = MSB, site L = LSB.
+Supports `binary_int`, `binary_decimal`, `bitstring`, or `spin_state`.
+Uses CT.jl MSB ordering: site 1 = MSB, site L = LSB. Which local level a
+bit selects depends on `state.site_type` (on spin sites bit `1` is `"Dn"`,
+the level 2S, not level 1) — see [`ProductState`](@ref).
 """
 function initialize!(state::SimulationState, init::ProductState)
     L = state.L

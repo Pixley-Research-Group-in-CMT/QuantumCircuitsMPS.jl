@@ -68,6 +68,28 @@ using ITensorMPS
         end
     end
 
+    @testset "ProductState bits select the extremal levels on spin sites" begin
+        # Documented convention (ProductState docstring, docs/src/api/gates.md):
+        # on "S=k/2" sites bit 0 → "Up" (level 0, m=+S) and bit 1 → "Dn"
+        # (level 2S, m=−S). So on S=1 bit 1 is level 2, NOT level 1 — unlike
+        # Projection / BornProbability / Measure outcomes (level index) and
+        # unlike "Qudit" sites (bit = level label, tested above).
+        for backend in (:mps, :statevector)
+            st = SimulationState(L = 2, bc = :open, site_type = "S=1", backend = backend)
+            initialize!(st, ProductState(bitstring = "01"))   # |Up, Dn⟩ = levels (0, 2)
+            @test BornProbability(1, 0)(st) ≈ 1.0
+            @test BornProbability(2, 2)(st) ≈ 1.0
+            @test BornProbability(2, 1)(st) ≈ 0.0 atol = 1e-12
+            initialize!(st, ProductState(binary_int = 1))     # same pattern, "01"
+            @test BornProbability(2, 2)(st) ≈ 1.0
+        end
+        # Spin-3/2: bit 1 → level 3 (m = −3/2)
+        st = SimulationState(L = 2, bc = :open, site_type = "S=3/2", backend = :statevector)
+        initialize!(st, ProductState(bitstring = "01"))
+        @test BornProbability(2, 3)(st) ≈ 1.0
+        @test BornProbability(2, 1)(st) ≈ 0.0 atol = 1e-12
+    end
+
     @testset "ProductState API" begin
         L = 4
         state = SimulationState(L = L, bc = :open)

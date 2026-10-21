@@ -1,7 +1,8 @@
 # === Arbitrary spin-S support (init + ops + projectors, MPS & SV) ===
 #
 # Covers:
-#   (a) S=3/2 and S=2 init at every Z-level; Magnetization eigenvalues −S..S
+#   (a) S=3/2 and S=2 init at every Z-level; Magnetization eigenvalues −S..S;
+#       Magnetization(convention=:auto/:spin/:pauli) on all four backends
 #   (b) projector algebra for s = 1/2 .. 10 (±1e-12), eigen-relation
 #       S₁·S₂ P_S = λ_S P_S, and s≠1 agreement with the Lagrange polynomial
 #       form where that form is well-conditioned (s = 3/2, 2)
@@ -96,6 +97,97 @@ end
             rng = _spin_rng())
         initialize!(s1b, ProductState(spin_state = "Z-1"))
         @test Magnetization(:Z)(s1b)≈-1.0 atol=1e-12
+    end
+
+    # ------------------------------------------------------------------
+    # (a) Magnetization `convention` kwarg: :auto (default, Pauli ±1 on
+    #     two-level sites, ⟨Sz⟩ on higher spins), :spin (⟨Sz⟩ everywhere,
+    #     i.e. ⟨Z⟩/2 on qubits), :pauli (⟨Z⟩, two-level sites only)
+    # ------------------------------------------------------------------
+    @testset "(a) Magnetization convention: qubits on $backend" for backend in (
+        :mps, :statevector, :clifford, :gaussian)
+        L = 4
+        # "0001": sites 1-3 up, site 4 down → ⟨Z⟩ = (3 - 1)/4 = 0.5
+        st = SimulationState(L = L, bc = :open, backend = backend, maxdim = 16,
+            rng = _spin_rng())
+        initialize!(st, ProductState(bitstring = "0001"))
+        @test Magnetization(:Z)(st)≈0.5 atol=1e-12
+        @test Magnetization(:Z; convention = :auto)(st) == Magnetization(:Z)(st)
+        @test Magnetization(:Z; convention = :pauli)(st) == Magnetization(:Z)(st)
+        @test Magnetization(:Z; convention = :spin)(st)≈0.25 atol=1e-12   # ⟨Sz⟩ = ⟨Z⟩/2
+
+        # fully polarized: ±1 (Pauli) vs ±1/2 (spin)
+        up = SimulationState(L = L, bc = :open, backend = backend, maxdim = 16,
+            rng = _spin_rng())
+        initialize!(up, ProductState(binary_int = 0))
+        @test Magnetization(:Z)(up)≈1.0 atol=1e-12
+        @test Magnetization(:Z; convention = :spin)(up)≈0.5 atol=1e-12
+        dn = SimulationState(L = L, bc = :open, backend = backend, maxdim = 16,
+            rng = _spin_rng())
+        initialize!(dn, ProductState(bitstring = "1111"))
+        @test Magnetization(:Z)(dn)≈-1.0 atol=1e-12
+        @test Magnetization(:Z; convention = :spin)(dn)≈-0.5 atol=1e-12
+    end
+
+    @testset "(a) Magnetization convention: spin-S on $backend" for backend in (
+        :mps, :statevector)
+        # "S=1/2" is a two-level site: same Pauli default as "Qubit", ⟨Sz⟩ = ±1/2
+        half = SimulationState(L = 3, bc = :open, site_type = "S=1/2",
+            backend = backend, maxdim = 16, rng = _spin_rng())
+        initialize!(half, ProductState(binary_int = 0))
+        @test half.local_dim == 2
+        @test Magnetization(:Z)(half)≈1.0 atol=1e-12
+        @test Magnetization(:Z; convention = :pauli)(half)≈1.0 atol=1e-12
+        @test Magnetization(:Z; convention = :spin)(half)≈0.5 atol=1e-12
+
+        # S ≥ 1: :auto already is ⟨Sz⟩, so :spin is identical; :pauli throws
+        for (st_str, label, m) in (("S=1", "Z1", 1.0), ("S=1", "Z-1", -1.0),
+            ("S=3/2", "Z1/2", 0.5), ("S=2", "Z-2", -2.0))
+            st = SimulationState(L = 3, bc = :open, site_type = st_str,
+                backend = backend, maxdim = 16, rng = _spin_rng())
+            initialize!(st, ProductState(spin_state = label))
+            @test Magnetization(:Z)(st)≈m atol=1e-12
+            @test Magnetization(:Z; convention = :spin)(st) == Magnetization(:Z)(st)
+            err = try
+                Magnetization(:Z; convention = :pauli)(st)
+                nothing
+            catch e
+                e
+            end
+            @test err isa ArgumentError
+            @test occursin("two-level", err.msg)
+            @test occursin(st_str, err.msg)
+        end
+
+        # the same Z-polarized state reads +1/2 on S=1/2 and +1 on S=1 under
+        # :spin (uniform operator), but +1 on both under :auto (Pauli on d=2)
+        one = SimulationState(L = 3, bc = :open, site_type = "S=1",
+            backend = backend, maxdim = 16, rng = _spin_rng())
+        initialize!(one, ProductState(binary_int = 0))
+        @test Magnetization(:Z; convention = :spin)(one)≈1.0 atol=1e-12
+        @test Magnetization(:Z; convention = :spin)(half)≈0.5 atol=1e-12
+        @test Magnetization(:Z)(one)≈Magnetization(:Z)(half) atol=1e-12
+    end
+
+    @testset "(a) Magnetization convention: validation" begin
+        @test_throws ArgumentError Magnetization(:Z; convention = :bogus)
+        @test_throws ArgumentError Magnetization(:Z; convention = :Spin)
+        @test Magnetization(:Z).convention === :auto
+        @test Magnetization(:X; convention = :spin).axis === :X
+
+        # :X with :spin on a qubit MPS: ⟨Sx⟩ = ⟨X⟩/2
+        mx = SimulationState(L = 2, bc = :open, maxdim = 8, rng = _spin_rng())
+        initialize!(mx, ProductState(binary_int = 0))
+        apply!(mx, Hadamard(), SingleSite(1))
+        @test Magnetization(:X)(mx)≈0.5 atol=1e-12
+        @test Magnetization(:X; convention = :spin)(mx)≈0.25 atol=1e-12
+
+        # "Qudit" (non-spin, d > 2): :spin and :pauli are rejected explicitly
+        q = SimulationState(L = 3, bc = :open, site_type = "Qudit", local_dim = 3,
+            backend = :statevector, rng = _spin_rng())
+        initialize!(q, ProductState(binary_int = 0))
+        @test_throws ArgumentError Magnetization(:Z; convention = :spin)(q)
+        @test_throws ArgumentError Magnetization(:Z; convention = :pauli)(q)
     end
 
     # ------------------------------------------------------------------
